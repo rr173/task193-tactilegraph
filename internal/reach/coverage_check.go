@@ -29,7 +29,7 @@ func CheckLegendCoverage(g *TouchGraph) (model.CheckResult, []model.Conflict) {
 	// 1) 使用中纹理缺少图例映射
 	for tid := range used {
 		st, ok := mapped[tid]
-		if !ok || st == model.LegendMissingReference {
+		if !ok || st != model.LegendMapped {
 			fail = true
 			conflicts = append(conflicts, model.Conflict{
 				ProjectID:   g.ProjectID,

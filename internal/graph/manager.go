@@ -79,6 +79,15 @@ func (m *Manager) AddRegion(projectID int64, name, geometry string, x, y float64
 	}
 	fp := store.Fingerprint("region", fmt.Sprint(projectID), store.Normalize(name), store.Normalize(geometry))
 	if existing, err := m.regions.ByFingerprint(fp); err == nil {
+		if _, err := elements.Upsert(&model.TactileElement{
+			ProjectID: projectID,
+			Kind:      model.ElementKindRegion,
+			TargetID:  existing.ID,
+			Name:      existing.Name,
+			Status:    model.ElementPending,
+		}); err != nil {
+			return model.Region{}, err
+		}
 		return existing, nil
 	}
 	r := model.Region{

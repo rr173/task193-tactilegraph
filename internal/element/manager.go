@@ -34,6 +34,15 @@ func (m *Manager) AddTexture(projectID int64, name, pattern, semantics string) (
 	}
 	fp := store.Fingerprint("texture", fmt.Sprint(projectID), store.Normalize(name), store.Normalize(pattern))
 	if existing, err := m.textures.ByFingerprint(fp); err == nil {
+		if _, err := m.elements.Upsert(&model.TactileElement{
+			ProjectID: projectID,
+			Kind:      model.ElementKindTexture,
+			TargetID:  existing.ID,
+			Name:      existing.Name,
+			Status:    model.ElementPending,
+		}); err != nil {
+			return model.Texture{}, err
+		}
 		return existing, nil
 	}
 	t := model.Texture{

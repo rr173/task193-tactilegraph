@@ -191,6 +191,13 @@ func (s *Service) Publish(projectID int64) (model.SpecPackage, error) {
 	if p.Status != model.ProjectPublishable && p.Status != model.ProjectPendingReview {
 		return model.SpecPackage{}, fmt.Errorf("%w: project %s", model.ErrInvalidState, p.Status)
 	}
+	open, err := s.checks.ListOpenByProject(projectID)
+	if err != nil {
+		return model.SpecPackage{}, err
+	}
+	if len(open) > 0 {
+		return model.SpecPackage{}, model.ErrUnresolvedBlocks
+	}
 	// 必须有已冻结的通过报告
 	reports, err := s.reports.ListByProject(projectID)
 	if err != nil {

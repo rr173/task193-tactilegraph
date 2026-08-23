@@ -39,6 +39,16 @@ func TestRunDemo(t *testing.T) {
 	if t1b.ID != t1.ID {
 		t.Fatalf("expected same texture id, got %d vs %d", t1b.ID, t1.ID)
 	}
+	if _, err := db.Conn().Exec(`DELETE FROM tactile_elements WHERE kind = ? AND target_id = ?`, model.ElementKindTexture, t1.ID); err != nil {
+		t.Fatalf("remove texture view fixture: %v", err)
+	}
+	if _, err := app.Element.AddTexture(p.ID, "斜线纹理", "diagonal", "水体"); err != nil {
+		t.Fatalf("idempotent texture replay: %v", err)
+	}
+	restoredTextures, err := app.Element.ListElements(p.ID)
+	if err != nil || len(restoredTextures) != 1 {
+		t.Fatalf("expected texture view to be restored, elements=%d err=%v", len(restoredTextures), err)
+	}
 	r1, err := app.Graph.AddRegion(p.ID, "湖泊", "poly(0,0,10,0,10,10,0,10)", 5, 5, t1.ID, "水体", true, app.Elements)
 	if err != nil {
 		t.Fatalf("add region1: %v", err)

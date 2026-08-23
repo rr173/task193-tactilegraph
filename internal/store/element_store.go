@@ -32,11 +32,10 @@ func scanElement(row interface{ Scan(...any) error }) (model.TactileElement, err
 func (s *ElementStore) Upsert(e *model.TactileElement) (bool, error) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	// 先查
-	var existing model.TactileElement
-	err := s.db.Conn().QueryRow(
+	existing, err := scanElement(s.db.Conn().QueryRow(
 		`SELECT `+elementCols+` FROM tactile_elements WHERE project_id = ? AND kind = ? AND target_id = ?`,
 		e.ProjectID, e.Kind, e.TargetID,
-	).Scan(&existing.ID, &existing.ProjectID, &existing.Kind, &existing.TargetID, &existing.Name, &existing.Status, &existing.CreatedAt, &existing.UpdatedAt)
+	))
 	if err == nil {
 		// 更新
 		_, err := s.db.Conn().Exec(

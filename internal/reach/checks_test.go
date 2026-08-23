@@ -172,6 +172,19 @@ func TestLegendCoveragePass(t *testing.T) {
 	}
 }
 
+func TestLegendCoverageRejectsNonMappedStatus(t *testing.T) {
+	g := &TouchGraph{
+		ProjectID: 1,
+		Regions:   []model.Region{{ID: 1, TextureID: 10}},
+		Textures:  []model.Texture{{ID: 10, Name: "斜线"}},
+		Legends:   []model.LegendItem{{ID: 1, TextureID: 10, Semantics: "水体", Status: model.LegendDuplicateSemantic}},
+	}
+	res, conflicts := CheckLegendCoverage(g)
+	if res.Status != model.CheckFail || len(conflicts) != 1 {
+		t.Fatalf("expected non-mapped legend to fail, result=%+v conflicts=%+v", res, conflicts)
+	}
+}
+
 // TestPointSegDist 验证点到线段距离计算。
 func TestPointSegDist(t *testing.T) {
 	cases := []struct {
