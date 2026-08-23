@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>触觉图形可达性复核</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; }
+    body { max-width: 1100px; margin: 0 auto; padding: 24px; color: #17202a; background: #f5f7fb; }
+    header, section { background: #fff; border: 1px solid #dce3ee; border-radius: 10px; padding: 18px; margin-bottom: 16px; }
+    h1 { margin-top: 0; } h2 { margin-top: 0; font-size: 1.1rem; }
+    form { display: grid; gap: 8px; max-width: 620px; }
+    input, button, select { font: inherit; padding: 8px 10px; border: 1px solid #b7c2d2; border-radius: 6px; }
+    button { cursor: pointer; background: #1d5fd1; color: #fff; border-color: #1d5fd1; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f0f3f8; padding: 10px; border-radius: 6px; }
+    .status { min-height: 1.5em; color: #44546a; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>触觉图形纹理语义可达性复核</h1>
+    <p>登记区域、纹理、凸线、标签和图例后，查看触摸路径、冲突与复核结果。</p>
+    <p id="health" class="status">正在检查服务状态…</p>
+  </header>
+
+  <section>
+    <h2>图形项目</h2>
+    <form id="project-form">
+      <input id="name" required placeholder="项目名称" aria-label="项目名称">
+      <input id="description" placeholder="项目说明" aria-label="项目说明">
+      <button type="submit">创建项目</button>
+    </form>
+    <p id="message" class="status"></p>
+    <label>选择项目 <select id="projects"></select></label>
+    <button id="refresh" type="button">刷新复核数据</button>
+  </section>
+
+  <section class="grid">
+    <div><h2>空间元素</h2><pre id="regions">尚未选择项目</pre></div>
+    <div><h2>纹理与图例</h2><pre id="legends">尚未选择项目</pre></div>
+    <div><h2>可达性检查与冲突</h2><pre id="checks">尚未选择项目</pre></div>
+  </section>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    async function json(url, options) {
+      const response = await fetch(url, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || response.statusText);
+      return data;
+    }
+    function selected() { return $('projects').value; }
+    async function loadProject() {
+      const id = selected();
+      if (!id) return;
+      const [regions, textures, legends, checks, conflicts] = await Promise.all([
+        json(`/api/projects/${id}/regions`), json(`/api/projects/${id}/textures`),
+        json(`/api/projects/${id}/legends`), json(`/api/projects/${id}/checks`),
+        json(`/api/projects/${id}/conflicts`)
+      ]);
+      $('regions').textContent = JSON.stringify(regions, null, 2);
+      $('legends').textContent = JSON.stringify({ textures, legends }, null, 2);
+      $('checks').textContent = JSON.stringify({ checks, conflicts }, null, 2);
+    }
+    async function loadProjects() {
+      const projects = await json('/api/projects');
+      $('projects').replaceChildren(...projects.map(p => new Option(`${p.name} (#${p.id})`, p.id)));
+      await loadProject();
+    }
+    $('project-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      try {
+        await json('/api/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: $('name').value, description: $('description').value }) });
+        $('message').textContent = '项目已登记';
+        event.target.reset();
+        await loadProjects();
+      } catch (error) { $('message').textContent = error.message; }
+    });
+    $('projects').addEventListener('change', () => loadProject().catch(error => $('message').textContent = error.message));
+    $('refresh').addEventListener('click', () => loadProject().catch(error => $('message').textContent = error.message));
+    json('/api/health').then(() => $('health').textContent = '服务正常，可开始复核').catch(error => $('health').textContent = error.message);
+    loadProjects().catch(error => $('message').textContent = error.message);
+  </script>
+</body>
+</html>
