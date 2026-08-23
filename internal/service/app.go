@@ -21,7 +21,7 @@ type App struct {
 	Legend  *legend.Manager
 	Report  *report.Service
 
-	Store   *store.DB
+	Store    *store.DB
 	Projects *store.ProjectStore
 	Regions  *store.RegionStore
 	Textures *store.TextureStore
@@ -48,7 +48,7 @@ func New(db *store.DB) *App {
 	packages := store.NewPackageStore(db)
 
 	return &App{
-		Graph:    graph.NewManager(projects, regions, lines, labels),
+		Graph:    graph.NewManager(projects, regions, textures, lines, labels),
 		Element:  element.NewManager(textures, elements, projects),
 		Legend:   legend.NewManager(legends, textures, projects),
 		Report:   report.NewService(reports, checks, projects, elements, packages, regions, textures, lines, labels, legends),
@@ -175,23 +175,80 @@ func (a *App) CreateVersion(projectID int64, name string) (model.GraphProject, e
 	if err != nil {
 		return model.GraphProject{}, err
 	}
-	// 复制区域（含纹理绑定）与新版本号
+	// 先复制纹理并建立旧 ID -> 新 ID 映射，避免区域继续引用旧版本数据。
+	textures, err := a.Textures.ListByProject(projectID)
+	if err != nil {
+		return model.GraphProject{}, err
+	}
+	textureIDs := make(map[int64]int64, len(textures))
+	for _, t := range textures {
+		nt, err := a.Element.AddTexture(np.ID, t.Name, t.Pattern, t.Semantics)
+		if err != nil {
+			return model.GraphProject{}, err
+		}
+		textureIDs[t.ID] = nt.ID
+	}
+
+	// 复制区域，并重写其纹理引用。
 	regions, err := a.Regions.ListByProject(projectID)
 	if err != nil {
 		return model.GraphProject{}, err
 	}
 	for _, r := range regions {
-		if _, err := a.Graph.AddRegion(np.ID, r.Name, r.Geometry, r.X, r.Y, r.TextureID, r.Semantics, r.IsKeyArea, a.Elements); err != nil {
+		newTextureID := int64(0)
+		if r.TextureID != 0 {
+			var ok bool
+			newTextureID, ok = textureIDs[r.TextureID]
+			if !ok {
+				return model.GraphProject{}, fmt.Errorf("%w: texture %d missing from source project", model.ErrConflict, r.TextureID)
+			}
+		}
+		if _, err := a.Graph.AddRegion(np.ID, r.Name, r.Geometry, r.X, r.Y, newTextureID, r.Semantics, r.IsKeyArea, a.Elements); err != nil {
 			return model.GraphProject{}, err
 		}
 	}
-	// 复制纹理
-	textures, err := a.Textures.ListByProject(projectID)
+
+	// 复制区域、凸线、标签和图例，并重写所有跨实体引用。
+	newRegions, err := a.Regions.ListByProject(np.ID)
 	if err != nil {
 		return model.GraphProject{}, err
 	}
-	for _, t := range textures {
-		if _, err := a.Element.AddTexture(np.ID, t.Name, t.Pattern, t.Semantics); err != nil {
+	regionIDs := make(map[int64]int64, len(regions))
+	for i := range regions {
+		regionIDs[regions[i].ID] = newRegions[i].ID
+	}
+	lines, err := a.Lines.ListByProject(projectID)
+	if err != nil {
+		return model.GraphProject{}, err
+	}
+	for _, l := range lines {
+		if _, err := a.Graph.AddLine(np.ID, regionIDs[l.FromRegion], regionIDs[l.ToRegion], l.IsBoundary, l.Broken, l.BreakPoint); err != nil {
+			return model.GraphProject{}, err
+		}
+	}
+	labels, err := a.Labels.ListByProject(projectID)
+	if err != nil {
+		return model.GraphProject{}, err
+	}
+	for _, l := range labels {
+		newRegionID := int64(0)
+		if l.RegionID != 0 {
+			newRegionID = regionIDs[l.RegionID]
+		}
+		if _, err := a.Graph.AddLabel(np.ID, newRegionID, l.Text, l.X, l.Y, l.Width, l.Height); err != nil {
+			return model.GraphProject{}, err
+		}
+	}
+	legends, err := a.Legends.ListByProject(projectID)
+	if err != nil {
+		return model.GraphProject{}, err
+	}
+	for _, l := range legends {
+		newTextureID, ok := textureIDs[l.TextureID]
+		if !ok {
+			return model.GraphProject{}, fmt.Errorf("%w: texture %d missing from source legend", model.ErrConflict, l.TextureID)
+		}
+		if _, err := a.Legend.AddLegend(np.ID, newTextureID, l.Semantics); err != nil {
 			return model.GraphProject{}, err
 		}
 	}

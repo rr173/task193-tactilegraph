@@ -112,8 +112,12 @@ func (s *Service) Decide(reportID, elementID int64, decision, comment string) (m
 	if r.Status == model.ReportFrozen {
 		return model.ReviewDecision{}, fmt.Errorf("%w: frozen report", model.ErrInvalidState)
 	}
-	if _, err := s.elements.ByID(elementID); err != nil {
+	element, err := s.elements.ByID(elementID)
+	if err != nil {
 		return model.ReviewDecision{}, err
+	}
+	if element.ProjectID != r.ProjectID {
+		return model.ReviewDecision{}, fmt.Errorf("%w: element belongs to project %d", model.ErrElementMismatch, element.ProjectID)
 	}
 	switch decision {
 	case model.DecisionAccept, model.DecisionReject, model.DecisionRevise:

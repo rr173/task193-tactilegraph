@@ -150,6 +150,35 @@ func TestRunDemo(t *testing.T) {
 	if forked.Status != model.ProjectDraft {
 		t.Fatalf("expected forked project draft")
 	}
+	forkedRegions, err := app.Regions.ListByProject(forked.ID)
+	if err != nil || len(forkedRegions) != 2 {
+		t.Fatalf("forked regions: %d err=%v", len(forkedRegions), err)
+	}
+	forkedTextures, err := app.Textures.ListByProject(forked.ID)
+	if err != nil || len(forkedTextures) != 2 {
+		t.Fatalf("forked textures: %d err=%v", len(forkedTextures), err)
+	}
+	forkedTextureIDs := map[int64]bool{}
+	for _, texture := range forkedTextures {
+		forkedTextureIDs[texture.ID] = true
+	}
+	for _, region := range forkedRegions {
+		if !forkedTextureIDs[region.TextureID] {
+			t.Fatalf("forked region %d still references source texture %d", region.ID, region.TextureID)
+		}
+	}
+	forkedLines, err := app.Lines.ListByProject(forked.ID)
+	if err != nil || len(forkedLines) != 2 {
+		t.Fatalf("forked lines: %d err=%v", len(forkedLines), err)
+	}
+	forkedLabels, err := app.Labels.ListByProject(forked.ID)
+	if err != nil || len(forkedLabels) != 1 {
+		t.Fatalf("forked labels: %d err=%v", len(forkedLabels), err)
+	}
+	forkedLegends, err := app.Legends.ListByProject(forked.ID)
+	if err != nil || len(forkedLegends) != 2 {
+		t.Fatalf("forked legends: %d err=%v", len(forkedLegends), err)
+	}
 	if err := db.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}

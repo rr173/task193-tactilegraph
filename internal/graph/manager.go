@@ -13,13 +13,14 @@ import (
 type Manager struct {
 	projects *store.ProjectStore
 	regions  *store.RegionStore
+	textures *store.TextureStore
 	lines    *store.LineStore
 	labels   *store.LabelStore
 }
 
 // NewManager 构造图形模块管理器。
-func NewManager(projects *store.ProjectStore, regions *store.RegionStore, lines *store.LineStore, labels *store.LabelStore) *Manager {
-	return &Manager{projects: projects, regions: regions, lines: lines, labels: labels}
+func NewManager(projects *store.ProjectStore, regions *store.RegionStore, textures *store.TextureStore, lines *store.LineStore, labels *store.LabelStore) *Manager {
+	return &Manager{projects: projects, regions: regions, textures: textures, lines: lines, labels: labels}
 }
 
 // CreateProject 创建图形项目（幂等：同名+同描述指纹已存在时返回既有项目）。
@@ -67,6 +68,15 @@ func (m *Manager) AddRegion(projectID int64, name, geometry string, x, y float64
 	if p.Status == model.ProjectPublished {
 		return model.Region{}, model.ErrPublishedImmutable
 	}
+	if textureID != 0 {
+		texture, err := m.textures.ByID(textureID)
+		if err != nil {
+			return model.Region{}, err
+		}
+		if texture.ProjectID != projectID {
+			return model.Region{}, fmt.Errorf("%w: texture belongs to project %d", model.ErrConflict, texture.ProjectID)
+		}
+	}
 	fp := store.Fingerprint("region", fmt.Sprint(projectID), store.Normalize(name), store.Normalize(geometry))
 	if existing, err := m.regions.ByFingerprint(fp); err == nil {
 		return existing, nil
@@ -110,8 +120,23 @@ func (m *Manager) GetRegion(id int64) (model.Region, error) {
 
 // UpdateRegionTexture 更新区域纹理与语义（修订路径，不产生新版本）。
 func (m *Manager) UpdateRegionTexture(id int64, textureID int64, semantics string) error {
-	if _, err := m.regions.ByID(id); err != nil {
+	region, err := m.regions.ByID(id)
+	if err != nil {
 		return err
+	}
+	project, err := m.projects.ByID(region.ProjectID)
+	if err != nil {
+		return err
+	}
+	if project.Status == model.ProjectPublished {
+		return model.ErrPublishedImmutable
+	}
+	texture, err := m.textures.ByID(textureID)
+	if err != nil {
+		return err
+	}
+	if texture.ProjectID != region.ProjectID {
+		return fmt.Errorf("%w: texture belongs to project %d", model.ErrConflict, texture.ProjectID)
 	}
 	return m.regions.UpdateTexture(id, textureID, semantics)
 }
@@ -128,11 +153,16 @@ func (m *Manager) AddLine(projectID int64, fromRegion, toRegion int64, isBoundar
 	if fromRegion == toRegion {
 		return model.RaisedLine{}, fmt.Errorf("%w: line cannot self-connect", model.ErrInvalidState)
 	}
-	if _, err := m.regions.ByID(fromRegion); err != nil {
+	from, err := m.regions.ByID(fromRegion)
+	if err != nil {
 		return model.RaisedLine{}, err
 	}
-	if _, err := m.regions.ByID(toRegion); err != nil {
+	to, err := m.regions.ByID(toRegion)
+	if err != nil {
 		return model.RaisedLine{}, err
+	}
+	if from.ProjectID != projectID || to.ProjectID != projectID {
+		return model.RaisedLine{}, fmt.Errorf("%w: line endpoints must belong to project %d", model.ErrConflict, projectID)
 	}
 	fp := store.Fingerprint("line", fmt.Sprint(projectID), fmt.Sprint(fromRegion), fmt.Sprint(toRegion),
 		fmt.Sprint(isBoundary), fmt.Sprint(broken))
@@ -140,12 +170,12 @@ func (m *Manager) AddLine(projectID int64, fromRegion, toRegion int64, isBoundar
 		return existing, nil
 	}
 	l := model.RaisedLine{
-		ProjectID:  projectID,
-		FromRegion: fromRegion,
-		ToRegion:   toRegion,
-		IsBoundary: isBoundary,
-		Broken:     broken,
-		BreakPoint: breakPoint,
+		ProjectID:   projectID,
+		FromRegion:  fromRegion,
+		ToRegion:    toRegion,
+		IsBoundary:  isBoundary,
+		Broken:      broken,
+		BreakPoint:  breakPoint,
 		Fingerprint: fp,
 	}
 	if err := m.lines.Create(&l); err != nil {
@@ -170,8 +200,12 @@ func (m *Manager) AddLabel(projectID int64, regionID int64, text string, x, y, w
 		return model.Label{}, model.ErrPublishedImmutable
 	}
 	if regionID != 0 {
-		if _, err := m.regions.ByID(regionID); err != nil {
+		region, err := m.regions.ByID(regionID)
+		if err != nil {
 			return model.Label{}, err
+		}
+		if region.ProjectID != projectID {
+			return model.Label{}, fmt.Errorf("%w: label region belongs to project %d", model.ErrConflict, region.ProjectID)
 		}
 	}
 	fp := store.Fingerprint("label", fmt.Sprint(projectID), store.Normalize(text),
