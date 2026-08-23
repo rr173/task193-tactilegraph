@@ -14,6 +14,8 @@ go run ./cmd/tactilegraph --smoke-test --db smoke.db
 
 ## API（/api 前缀，JSON）
 
+浏览器复核页：启动服务后访问 `GET /` 或 `http://localhost:8080/`；页面可创建项目并查看空间元素、纹理/图例映射、检查结果和冲突。
+
 - 项目：POST/GET `/api/projects`，GET `/api/projects/{id}`，POST `/api/projects/{id}/fork`
 - 区域：POST/GET `/api/projects/{id}/regions`，PATCH `/api/regions/{rid}`
 - 纹理：POST/GET `/api/projects/{id}/textures`

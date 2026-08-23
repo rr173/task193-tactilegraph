@@ -40,7 +40,11 @@ go run ./cmd/tactilegraph --smoke-test --db smoke.db
 go run ./cmd/tactilegraph --addr :8080 --db tactilegraph.db
 ```
 
+启动服务后访问 `http://localhost:8080/` 可打开浏览器复核页：页面支持创建图形项目，查看区域、纹理、图例、触摸路径检查结果和冲突详情；复杂登记与复核操作也可直接使用下方 JSON API。
+
 ## API 一览
+
+浏览器入口：`GET /`
 
 | 能力 | 方法/路径 |
 |---|---|

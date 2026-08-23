@@ -31,6 +31,9 @@ func New(app *service.App) *Server {
 func (s *Server) Handler() http.Handler { return s.mux }
 
 func (s *Server) routes() {
+	// 浏览器复核页面
+	s.mux.HandleFunc("GET /", s.reviewPage)
+
 	// 图形项目
 	s.mux.HandleFunc("POST /api/projects", s.createProject)
 	s.mux.HandleFunc("GET /api/projects", s.listProjects)
