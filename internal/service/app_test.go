@@ -1,0 +1,182 @@
+package service
+
+import (
+	"path/filepath"
+	"testing"
+
+	"task193-tactilegraph/internal/model"
+	"task193-tactilegraph/internal/store"
+)
+
+// TestRunDemo 端到端演示场景：创建项目 -> 登记实体 -> 检查发现障碍 ->
+// 修复 -> 复核通过 -> 发布规范包 -> 已发布项目不可编辑 -> 重启恢复。
+// 与 --smoke-test 场景步骤对齐。
+func TestRunDemo(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "demo.db")
+
+	// ---------- 阶段 1：登记 ----------
+	db, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	app := New(db)
+	p, err := app.Graph.CreateProject("触觉图演示", "端到端闭环")
+	if err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+	if p.Status != model.ProjectDraft {
+		t.Fatalf("expected draft, got %s", p.Status)
+	}
+	t1, err := app.Element.AddTexture(p.ID, "斜线纹理", "diagonal", "水体")
+	if err != nil {
+		t.Fatalf("add texture: %v", err)
+	}
+	// 幂等：重复登记同指纹纹理返回既有实体
+	t1b, err := app.Element.AddTexture(p.ID, "斜线纹理", "diagonal", "水体")
+	if err != nil {
+		t.Fatalf("idempotent texture: %v", err)
+	}
+	if t1b.ID != t1.ID {
+		t.Fatalf("expected same texture id, got %d vs %d", t1b.ID, t1.ID)
+	}
+	r1, err := app.Graph.AddRegion(p.ID, "湖泊", "poly(0,0,10,0,10,10,0,10)", 5, 5, t1.ID, "水体", true, app.Elements)
+	if err != nil {
+		t.Fatalf("add region1: %v", err)
+	}
+	r2, err := app.Graph.AddRegion(p.ID, "森林", "poly(20,0,30,0,30,10,20,10)", 25, 5, t1.ID, "森林", true, app.Elements)
+	if err != nil {
+		t.Fatalf("add region2: %v", err)
+	}
+	// 边界中断 + 标签遮挡 + 图例缺森林 -> 三类障碍
+	if _, err := app.Graph.AddLine(p.ID, r1.ID, r2.ID, true, true, "x:15,y:5"); err != nil {
+		t.Fatalf("add broken line: %v", err)
+	}
+	if _, err := app.Graph.AddLabel(p.ID, r1.ID, "湖", 14, 4.5, 2, 1); err != nil {
+		t.Fatalf("add label: %v", err)
+	}
+	if _, err := app.Legend.AddLegend(p.ID, t1.ID, "水体"); err != nil {
+		t.Fatalf("add legend: %v", err)
+	}
+
+	// ---------- 阶段 2：检查（预期失败） ----------
+	rep, err := app.RunChecks(p.ID)
+	if err != nil {
+		t.Fatalf("run checks: %v", err)
+	}
+	if !rep.HasFail() {
+		t.Fatalf("expected failures before repair")
+	}
+	results, err := app.ListChecks(p.ID)
+	if err != nil || len(results) != 4 {
+		t.Fatalf("expected 4 checks, got %d err=%v", len(results), err)
+	}
+	open, err := app.ListOpenConflicts(p.ID)
+	if err != nil || len(open) == 0 {
+		t.Fatalf("expected open conflicts, got %d err=%v", len(open), err)
+	}
+
+	// ---------- 阶段 3：修复 ----------
+	t2, err := app.Element.AddTexture(p.ID, "网点纹理", "dots", "森林")
+	if err != nil {
+		t.Fatalf("add texture2: %v", err)
+	}
+	if err := app.Graph.UpdateRegionTexture(r2.ID, t2.ID, "森林"); err != nil {
+		t.Fatalf("update region2: %v", err)
+	}
+	if _, err := app.Graph.AddLine(p.ID, r1.ID, r2.ID, true, false, ""); err != nil {
+		t.Fatalf("add fixed line: %v", err)
+	}
+	if err := app.MoveLabelAway(p.ID); err != nil {
+		t.Fatalf("move label: %v", err)
+	}
+	if _, err := app.Legend.AddLegend(p.ID, t2.ID, "森林"); err != nil {
+		t.Fatalf("add legend2: %v", err)
+	}
+	rep, err = app.RunChecks(p.ID)
+	if err != nil {
+		t.Fatalf("rerun checks: %v", err)
+	}
+	if rep.HasFail() {
+		t.Fatalf("expected pass after repair, got %s", rep.Results[0].Summary)
+	}
+
+	// ---------- 阶段 4：复核 ----------
+	report, err := app.Report.Generate(p.ID)
+	if err != nil {
+		t.Fatalf("generate report: %v", err)
+	}
+	if report.Status != model.ReportPending {
+		t.Fatalf("expected pending report")
+	}
+	els, err := app.Element.ListElements(p.ID)
+	if err != nil {
+		t.Fatalf("list elements: %v", err)
+	}
+	for _, e := range els {
+		if _, err := app.Report.Decide(report.ID, e.ID, model.DecisionAccept, "满足可达性"); err != nil {
+			t.Fatalf("decide accept %d: %v", e.ID, err)
+		}
+	}
+	if err := app.Report.Freeze(report.ID); err != nil {
+		t.Fatalf("freeze: %v", err)
+	}
+
+	// ---------- 阶段 5：发布 ----------
+	pkg, err := app.Report.Publish(p.ID)
+	if err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	if pkg.Version != 1 {
+		t.Fatalf("expected version 1, got %d", pkg.Version)
+	}
+	gp, err := app.Graph.GetProject(p.ID)
+	if err != nil || gp.Status != model.ProjectPublished {
+		t.Fatalf("expected published, got %+v err=%v", gp, err)
+	}
+
+	// 已发布不可编辑
+	if _, err := app.Graph.AddRegion(p.ID, "非法", "poly(0,0,1,1)", 0, 0, t1.ID, "非法", false, app.Elements); err == nil {
+		t.Fatalf("expected immutable error on published project")
+	}
+	if _, err := app.Element.AddTexture(p.ID, "非法纹理", "x", "y"); err == nil {
+		t.Fatalf("expected immutable error adding texture to published project")
+	}
+
+	// ---------- 阶段 6：版本派生与重启恢复 ----------
+	forked, err := app.CreateVersion(p.ID, "触觉图演示 v2")
+	if err != nil {
+		t.Fatalf("fork: %v", err)
+	}
+	if forked.Status != model.ProjectDraft {
+		t.Fatalf("expected forked project draft")
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+
+	db2, err := store.Open(dbPath)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer db2.Close()
+	app2 := New(db2)
+	recovered, err := app2.Graph.GetProject(p.ID)
+	if err != nil {
+		t.Fatalf("recover project: %v", err)
+	}
+	if recovered.Status != model.ProjectPublished {
+		t.Fatalf("recovered status mismatch: %s", recovered.Status)
+	}
+	pkgs, err := app2.Report.ListPackages(p.ID)
+	if err != nil || len(pkgs) != 1 {
+		t.Fatalf("recovered packages: %d err=%v", len(pkgs), err)
+	}
+	// 版本比较
+	diff, err := app2.Report.CompareVersions(p.ID, 1, 1)
+	if err != nil {
+		t.Fatalf("compare: %v", err)
+	}
+	if len(diff.AddedElements) != 0 {
+		t.Fatalf("self-compare should have no additions: %v", diff.AddedElements)
+	}
+}
