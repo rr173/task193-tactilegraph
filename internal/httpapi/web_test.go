@@ -34,6 +34,15 @@ func TestReviewPageAndProjectAPI(t *testing.T) {
 	if page.StatusCode != http.StatusOK || !strings.Contains(string(pageBody), "触觉图形纹理语义可达性复核") {
 		t.Fatalf("unexpected review page: status=%d body=%q", page.StatusCode, string(pageBody))
 	}
+	empty, err := http.Get(server.URL + "/api/projects")
+	if err != nil {
+		t.Fatalf("list empty projects: %v", err)
+	}
+	emptyBody, err := io.ReadAll(empty.Body)
+	empty.Body.Close()
+	if err != nil || string(emptyBody) != "[]\n" {
+		t.Fatalf("empty project response=%q err=%v, want []", string(emptyBody), err)
+	}
 
 	request, err := http.NewRequest(http.MethodPost, server.URL+"/api/projects", strings.NewReader(`{"name":"网页复核","description":"路由闭环"}`))
 	if err != nil {

@@ -73,7 +73,7 @@ func (s *ProjectStore) List() ([]model.GraphProject, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []model.GraphProject
+	out := make([]model.GraphProject, 0)
 	for rows.Next() {
 		p, err := scanProject(rows)
 		if err != nil {

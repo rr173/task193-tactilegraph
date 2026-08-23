@@ -49,7 +49,7 @@ func (s *CheckStore) ListByProject(projectID int64) ([]model.CheckResult, error)
 		return nil, err
 	}
 	defer rows.Close()
-	var out []model.CheckResult
+	out := make([]model.CheckResult, 0)
 	for rows.Next() {
 		c, err := scanCheck(rows)
 		if err != nil {

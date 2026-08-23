@@ -79,7 +79,7 @@ func (s *RegionStore) ListByProject(projectID int64) ([]model.Region, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []model.Region
+	out := make([]model.Region, 0)
 	for rows.Next() {
 		r, err := scanRegion(rows)
 		if err != nil {
