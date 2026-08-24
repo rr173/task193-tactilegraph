@@ -62,7 +62,8 @@ func (s *PackageStore) ListByProject(projectID int64) ([]model.SpecPackage, erro
 		return nil, err
 	}
 	defer rows.Close()
-	var out []model.SpecPackage
+	// 初始化为空切片而非 nil，确保空集合的 JSON 响应为 [] 而非 null。
+	out := make([]model.SpecPackage, 0)
 	for rows.Next() {
 		p, err := scanPkg(rows)
 		if err != nil {

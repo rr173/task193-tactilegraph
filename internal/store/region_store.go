@@ -79,7 +79,8 @@ func (s *RegionStore) ListByProject(projectID int64) ([]model.Region, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []model.Region
+	// 初始化为空切片而非 nil，确保空集合的 JSON 响应为 [] 而非 null。
+	out := make([]model.Region, 0)
 	for rows.Next() {
 		r, err := scanRegion(rows)
 		if err != nil {

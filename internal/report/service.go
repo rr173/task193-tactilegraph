@@ -263,7 +263,14 @@ func (s *Service) CompareVersions(projectID int64, base, head int) (model.Versio
 	}
 	bSet := elementSet(b.ElementJSON)
 	hSet := elementSet(h.ElementJSON)
-	diff := model.VersionDiff{BaseVersion: base, HeadVersion: head}
+	// 初始化为空切片而非 nil，确保无差异时 JSON 响应为 [] 而非 null。
+	diff := model.VersionDiff{
+		BaseVersion:     base,
+		HeadVersion:     head,
+		AddedElements:   make([]string, 0),
+		RemovedElements: make([]string, 0),
+		ChangedElements: make([]string, 0),
+	}
 	for k, v := range hSet {
 		if _, ok := bSet[k]; !ok {
 			diff.AddedElements = append(diff.AddedElements, v)

@@ -49,7 +49,8 @@ func (s *CheckStore) ListByProject(projectID int64) ([]model.CheckResult, error)
 		return nil, err
 	}
 	defer rows.Close()
-	var out []model.CheckResult
+	// 初始化为空切片而非 nil，确保空集合的 JSON 响应为 [] 而非 null。
+	out := make([]model.CheckResult, 0)
 	for rows.Next() {
 		c, err := scanCheck(rows)
 		if err != nil {
@@ -98,7 +99,8 @@ func (s *CheckStore) ListConflictsByProject(projectID int64) ([]model.Conflict, 
 		return nil, err
 	}
 	defer rows.Close()
-	var out []model.Conflict
+	// 初始化为空切片而非 nil，确保空集合的 JSON 响应为 [] 而非 null。
+	out := make([]model.Conflict, 0)
 	for rows.Next() {
 		c, err := scanConflict(rows)
 		if err != nil {
@@ -117,7 +119,8 @@ func (s *CheckStore) ListOpenByProject(projectID int64) ([]model.Conflict, error
 		return nil, err
 	}
 	defer rows.Close()
-	var out []model.Conflict
+	// 初始化为空切片而非 nil，确保空集合的 JSON 响应为 [] 而非 null。
+	out := make([]model.Conflict, 0)
 	for rows.Next() {
 		c, err := scanConflict(rows)
 		if err != nil {

@@ -80,7 +80,8 @@ func (s *ElementStore) ListByProject(projectID int64) ([]model.TactileElement, e
 		return nil, err
 	}
 	defer rows.Close()
-	var out []model.TactileElement
+	// 初始化为空切片而非 nil，确保空集合的 JSON 响应为 [] 而非 null。
+	out := make([]model.TactileElement, 0)
 	for rows.Next() {
 		e, err := scanElement(rows)
 		if err != nil {

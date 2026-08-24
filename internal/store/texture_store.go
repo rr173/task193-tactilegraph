@@ -73,7 +73,8 @@ func (s *TextureStore) ListByProject(projectID int64) ([]model.Texture, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []model.Texture
+	// 初始化为空切片而非 nil，确保空集合的 JSON 响应为 [] 而非 null。
+	out := make([]model.Texture, 0)
 	for rows.Next() {
 		t, err := scanTexture(rows)
 		if err != nil {

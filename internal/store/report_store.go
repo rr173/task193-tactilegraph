@@ -60,7 +60,8 @@ func (s *ReportStore) ListByProject(projectID int64) ([]model.ReviewReport, erro
 		return nil, err
 	}
 	defer rows.Close()
-	var out []model.ReviewReport
+	// 初始化为空切片而非 nil，确保空集合的 JSON 响应为 [] 而非 null。
+	out := make([]model.ReviewReport, 0)
 	for rows.Next() {
 		r, err := scanReport(rows)
 		if err != nil {
@@ -129,7 +130,8 @@ func (s *ReportStore) ListByReport(reportID int64) ([]model.ReviewDecision, erro
 		return nil, err
 	}
 	defer rows.Close()
-	var out []model.ReviewDecision
+	// 初始化为空切片而非 nil，确保空集合的 JSON 响应为 [] 而非 null。
+	out := make([]model.ReviewDecision, 0)
 	for rows.Next() {
 		d, err := scanDecision(rows)
 		if err != nil {

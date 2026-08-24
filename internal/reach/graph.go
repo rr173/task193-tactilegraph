@@ -88,9 +88,10 @@ func (g *TouchGraph) BoundaryLines() []model.RaisedLine {
 }
 
 // CheckReport 是一次全量检查的汇总：四类检查结果 + 冲突列表。
+// 空切片字段在无内容时序列化为 [] 而非 null，保持集合响应格式一致。
 type CheckReport struct {
-	Results  []model.CheckResult
-	Conflicts []model.Conflict
+	Results   []model.CheckResult `json:"results"`
+	Conflicts []model.Conflict     `json:"conflicts"`
 }
 
 // RunAll 顺序执行四类检查并持久化结果与冲突。
@@ -100,7 +101,11 @@ func RunAll(g *TouchGraph, checks *store.CheckStore, elements *store.ElementStor
 	if err := checks.ResolveAllOpen(g.ProjectID); err != nil {
 		return CheckReport{}, err
 	}
-	var rep CheckReport
+	// 初始化为空切片而非 nil，确保无冲突时 JSON 响应为 [] 而非 null。
+	rep := CheckReport{
+		Results:   make([]model.CheckResult, 0, 4),
+		Conflicts: make([]model.Conflict, 0),
+	}
 	type checkFn func(*TouchGraph) (model.CheckResult, []model.Conflict)
 	fns := []checkFn{
 		CheckTextureDistinctness,

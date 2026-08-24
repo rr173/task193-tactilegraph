@@ -73,7 +73,8 @@ func (s *LegendStore) ListByProject(projectID int64) ([]model.LegendItem, error)
 		return nil, err
 	}
 	defer rows.Close()
-	var out []model.LegendItem
+	// 初始化为空切片而非 nil，确保空集合的 JSON 响应为 [] 而非 null。
+	out := make([]model.LegendItem, 0)
 	for rows.Next() {
 		l, err := scanLegend(rows)
 		if err != nil {
