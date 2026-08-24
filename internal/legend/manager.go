@@ -33,9 +33,12 @@ func (m *Manager) AddLegend(projectID int64, textureID int64, semantics string) 
 	if p.Status == model.ProjectPublished {
 		return model.LegendItem{}, model.ErrPublishedImmutable
 	}
-	_, err = m.textures.ByID(textureID)
+	texture, err := m.textures.ByID(textureID)
 	if err != nil {
 		return model.LegendItem{}, fmt.Errorf("%w: texture %d", model.ErrLegendMissing, textureID)
+	}
+	if texture.ProjectID != projectID {
+		return model.LegendItem{}, fmt.Errorf("%w: texture belongs to project %d", model.ErrConflict, texture.ProjectID)
 	}
 	fp := store.Fingerprint("legend", fmt.Sprint(projectID), fmt.Sprint(textureID), store.Normalize(semantics))
 	if existing, err := m.legends.ByFingerprint(fp); err == nil {

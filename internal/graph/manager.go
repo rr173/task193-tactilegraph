@@ -68,6 +68,15 @@ func (m *Manager) AddRegion(projectID int64, name, geometry string, x, y float64
 	if p.Status == model.ProjectPublished {
 		return model.Region{}, model.ErrPublishedImmutable
 	}
+	if textureID != 0 {
+		texture, err := m.textures.ByID(textureID)
+		if err != nil {
+			return model.Region{}, err
+		}
+		if texture.ProjectID != projectID {
+			return model.Region{}, fmt.Errorf("%w: texture belongs to project %d", model.ErrConflict, texture.ProjectID)
+		}
+	}
 	fp := store.Fingerprint("region", fmt.Sprint(projectID), store.Normalize(name), store.Normalize(geometry))
 	if existing, err := m.regions.ByFingerprint(fp); err == nil {
 		if _, err := elements.Upsert(&model.TactileElement{

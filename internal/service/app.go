@@ -189,27 +189,27 @@ func (a *App) CreateVersion(projectID int64, name string) (model.GraphProject, e
 		textureIDs[t.ID] = nt.ID
 	}
 
-	// 复制区域，并重写其纹理引用。
+	// 复制区域，并重写其纹理引用为新版本纹理 ID。
+	// regionIDs 立即由 AddRegion 返回值建立，避免依赖后续重新列表
+	// （指纹幂等可能跳过插入，导致旧序与新序错位）。
 	regions, err := a.Regions.ListByProject(projectID)
 	if err != nil {
 		return model.GraphProject{}, err
 	}
+	regionIDs := make(map[int64]int64, len(regions))
 	for _, r := range regions {
-		newTextureID := r.TextureID
-		if _, err := a.Graph.AddRegion(np.ID, r.Name, r.Geometry, r.X, r.Y, newTextureID, r.Semantics, r.IsKeyArea, a.Elements); err != nil {
+		newTextureID := int64(0)
+		if r.TextureID != 0 {
+			newTextureID = textureIDs[r.TextureID]
+		}
+		nr, err := a.Graph.AddRegion(np.ID, r.Name, r.Geometry, r.X, r.Y, newTextureID, r.Semantics, r.IsKeyArea, a.Elements)
+		if err != nil {
 			return model.GraphProject{}, err
 		}
+		regionIDs[r.ID] = nr.ID
 	}
 
-	// 复制区域、凸线、标签和图例，并重写所有跨实体引用。
-	newRegions, err := a.Regions.ListByProject(np.ID)
-	if err != nil {
-		return model.GraphProject{}, err
-	}
-	regionIDs := make(map[int64]int64, len(regions))
-	for i := range regions {
-		regionIDs[regions[i].ID] = newRegions[i].ID
-	}
+	// 复制凸线、标签和图例，并重写所有跨实体引用指向新版本实体。
 	lines, err := a.Lines.ListByProject(projectID)
 	if err != nil {
 		return model.GraphProject{}, err
@@ -237,7 +237,10 @@ func (a *App) CreateVersion(projectID int64, name string) (model.GraphProject, e
 		return model.GraphProject{}, err
 	}
 	for _, l := range legends {
-		newTextureID := l.TextureID
+		newTextureID := int64(0)
+		if l.TextureID != 0 {
+			newTextureID = textureIDs[l.TextureID]
+		}
 		if _, err := a.Legend.AddLegend(np.ID, newTextureID, l.Semantics); err != nil {
 			return model.GraphProject{}, err
 		}

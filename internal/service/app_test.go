@@ -172,7 +172,9 @@ func TestRunDemo(t *testing.T) {
 	for _, texture := range forkedTextures {
 		forkedTextureIDs[texture.ID] = true
 	}
+	forkedRegionIDs := map[int64]bool{}
 	for _, region := range forkedRegions {
+		forkedRegionIDs[region.ID] = true
 		if !forkedTextureIDs[region.TextureID] {
 			t.Fatalf("forked region %d still references source texture %d", region.ID, region.TextureID)
 		}
@@ -181,13 +183,31 @@ func TestRunDemo(t *testing.T) {
 	if err != nil || len(forkedLines) != 2 {
 		t.Fatalf("forked lines: %d err=%v", len(forkedLines), err)
 	}
+	for _, line := range forkedLines {
+		if !forkedRegionIDs[line.FromRegion] {
+			t.Fatalf("forked line %d still references source region %d", line.ID, line.FromRegion)
+		}
+		if !forkedRegionIDs[line.ToRegion] {
+			t.Fatalf("forked line %d still references source region %d", line.ID, line.ToRegion)
+		}
+	}
 	forkedLabels, err := app.Labels.ListByProject(forked.ID)
 	if err != nil || len(forkedLabels) != 1 {
 		t.Fatalf("forked labels: %d err=%v", len(forkedLabels), err)
 	}
+	for _, label := range forkedLabels {
+		if label.RegionID != 0 && !forkedRegionIDs[label.RegionID] {
+			t.Fatalf("forked label %d still references source region %d", label.ID, label.RegionID)
+		}
+	}
 	forkedLegends, err := app.Legends.ListByProject(forked.ID)
 	if err != nil || len(forkedLegends) != 2 {
 		t.Fatalf("forked legends: %d err=%v", len(forkedLegends), err)
+	}
+	for _, legend := range forkedLegends {
+		if !forkedTextureIDs[legend.TextureID] {
+			t.Fatalf("forked legend %d still references source texture %d", legend.ID, legend.TextureID)
+		}
 	}
 	if err := db.Close(); err != nil {
 		t.Fatalf("close: %v", err)
