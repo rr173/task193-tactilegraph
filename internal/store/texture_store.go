@@ -46,6 +46,23 @@ func (s *TextureStore) Create(t *model.Texture) error {
 	return nil
 }
 
+// Upsert 登记纹理（并发幂等）。先尝试插入；指纹撞 UNIQUE 时回查既有纹理
+// 并回填 t，返回 created=false。使并发请求收敛到同一纹理，而非以错误失败。
+// 调用方据此决定是否需要附带建立元素视图（元素视图本身亦幂等）。
+func (s *TextureStore) Upsert(t *model.Texture) (bool, error) {
+	if err := s.Create(t); err == nil {
+		return true, nil
+	} else if !errors.Is(err, model.ErrFingerprintExists) {
+		return false, err
+	}
+	existing, err := s.ByFingerprint(t.Fingerprint)
+	if err != nil {
+		return false, fmt.Errorf("reload texture after unique conflict: %w", err)
+	}
+	*t = existing
+	return false, nil
+}
+
 // ByID 按 ID 查询纹理。
 func (s *TextureStore) ByID(id int64) (model.Texture, error) {
 	row := s.db.Conn().QueryRow(`SELECT `+textureCols+` FROM textures WHERE id = ?`, id)

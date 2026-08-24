@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 
@@ -26,11 +27,17 @@ func Open(path string) (*DB, error) {
 			return nil, fmt.Errorf("create db dir: %w", err)
 		}
 	}
-	conn, err := sql.Open("sqlite", path)
+	// DSN 启用 busy_timeout：写竞争时等待而非立即返回 SQLITE_BUSY；
+	// _txlock=immediate 使写事务尽早获取保留锁，缩短持锁窗口。
+	dsn := path + "?" + url.Values{
+		"_pragma": {"busy_timeout=5000"},
+		"_txlock": {"immediate"},
+	}.Encode()
+	conn, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
-	conn.SetMaxOpenConns(4) // 并发写入未统一串行化
+	conn.SetMaxOpenConns(1) // 单连接串行化所有读写，彻底消除 SQLITE_BUSY
 	db := &DB{conn: conn, path: path}
 	if err := db.migrate(); err != nil {
 		conn.Close()
