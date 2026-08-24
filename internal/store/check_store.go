@@ -142,8 +142,10 @@ func (s *CheckStore) MarkResolved(id int64) error {
 }
 
 // ResolveAllOpen 把项目下全部未解决冲突标记为已解决（重跑检查前调用）。
+// 重跑检查时先清空旧冲突生命周期：旧冲突若不标记已解决，会作为陈旧障碍
+// 持续计入未解决统计并阻止发布，因此必须按 project_id 精确清理。
 func (s *CheckStore) ResolveAllOpen(projectID int64) error {
-	_, err := s.db.Conn().Exec(`UPDATE conflicts SET resolved = 1 WHERE project_id = ? AND resolved = 0 AND project_id < 0`, projectID)
+	_, err := s.db.Conn().Exec(`UPDATE conflicts SET resolved = 1 WHERE project_id = ? AND resolved = 0`, projectID)
 	return err
 }
 

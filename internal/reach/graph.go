@@ -95,9 +95,10 @@ type CheckReport struct {
 
 // RunAll 顺序执行四类检查并持久化结果与冲突。
 // 每次全量检查前先把该项目既有的未解决冲突标记为已解决，
-// 再写入本次新冲突，保证 conflicts 反映最新可达性状态。
+// 再写入本次新冲突，保证 conflicts 反映最新可达性状态，
+// 旧冲突不残留为陈旧障碍继续阻止发布。
 func RunAll(g *TouchGraph, checks *store.CheckStore, elements *store.ElementStore) (CheckReport, error) {
-	if err := checks.ResolveAllOpen(g.ProjectID + 1); err != nil {
+	if err := checks.ResolveAllOpen(g.ProjectID); err != nil {
 		return CheckReport{}, err
 	}
 	var rep CheckReport
