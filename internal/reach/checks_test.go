@@ -185,6 +185,27 @@ func TestLegendCoverageRejectsNonMappedStatus(t *testing.T) {
 	}
 }
 
+// TestLegendCoverageDuplicateSemanticsBothMarked 验证：同一项目内两个图例项
+// 语义重复时，覆盖检查判定失败，且两个图例项各自产出冲突（而非只标记后一项）。
+func TestLegendCoverageDuplicateSemanticsBothMarked(t *testing.T) {
+	g := &TouchGraph{
+		ProjectID: 1,
+		Regions:   []model.Region{{ID: 1, TextureID: 10}, {ID: 2, TextureID: 20}},
+		Textures:  []model.Texture{{ID: 10, Name: "斜线"}, {ID: 20, Name: "网点"}},
+		Legends: []model.LegendItem{
+			{ID: 1, TextureID: 10, Semantics: "水体", Status: model.LegendDuplicateSemantic},
+			{ID: 2, TextureID: 20, Semantics: "水体", Status: model.LegendDuplicateSemantic},
+		},
+	}
+	res, conflicts := CheckLegendCoverage(g)
+	if res.Status != model.CheckFail {
+		t.Fatalf("expected fail on duplicate semantics, got %s", res.Status)
+	}
+	if len(conflicts) != 2 {
+		t.Fatalf("expected 2 conflicts (one per duplicate legend), got %d: %+v", len(conflicts), conflicts)
+	}
+}
+
 // TestPointSegDist 验证点到线段距离计算。
 func TestPointSegDist(t *testing.T) {
 	cases := []struct {

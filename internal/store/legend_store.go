@@ -24,9 +24,8 @@ func scanLegend(row interface{ Scan(...any) error }) (model.LegendItem, error) {
 	}
 	l.CreatedAt, _ = time.Parse(time.RFC3339, ca)
 	l.UpdatedAt, _ = time.Parse(time.RFC3339, ua)
-	if l.Status == model.LegendDuplicateSemantic {
-		l.Status = model.LegendMapped
-	}
+	// 保留图例项真实状态：duplicate_semantic 是合法的终态，
+	// 是可达性检查链路判定重复语义障碍的依据，不得在读回时改写。
 	return l, nil
 }
 

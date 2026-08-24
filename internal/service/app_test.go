@@ -8,6 +8,107 @@ import (
 	"task193-tactilegraph/internal/store"
 )
 
+// TestDuplicateLegendBlocksCheckAndPublish 是重复图例语义障碍回归测试：
+// 同一项目内登记语义重复的图例项后，可达性检查必须失败、存在未解决冲突，
+// 且发布门禁必须以 ErrUnresolvedBlocks 阻断，确保重复语义状态在检查链路
+// 中不再丢失（既不被 AddLegend 误置为 mapped，也不被 scanLegend 改写）。
+func TestDuplicateLegendBlocksCheckAndPublish(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "duplegend.db"))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer db.Close()
+	app := New(db)
+
+	p, err := app.Graph.CreateProject("重复语义项目", "验证重复语义阻断发布")
+	if err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+	// 两个纹理 + 各自区域（其余检查维度不触发障碍）
+	t1, err := app.Element.AddTexture(p.ID, "斜线", "diagonal", "水体")
+	if err != nil {
+		t.Fatalf("add texture1: %v", err)
+	}
+	t2, err := app.Element.AddTexture(p.ID, "网点", "dots", "森林")
+	if err != nil {
+		t.Fatalf("add texture2: %v", err)
+	}
+	if _, err := app.Graph.AddRegion(p.ID, "湖泊", "rect(0,0,10,10)", 5, 5, t1.ID, "水体", false, app.Elements); err != nil {
+		t.Fatalf("add region1: %v", err)
+	}
+	if _, err := app.Graph.AddRegion(p.ID, "林区", "rect(20,0,30,10)", 25, 5, t2.ID, "森林", false, app.Elements); err != nil {
+		t.Fatalf("add region2: %v", err)
+	}
+	// 登记两个语义重复的图例项（绑定到不同纹理，因此指纹不同可分别落库）：
+	// 第一个为 mapped，第二个语义与第一个相同（空白差异归一后视为重复）
+	// 必须落库为 duplicate_semantic，并把第一个同步刷新为 duplicate_semantic。
+	lg1, err := app.Legend.AddLegend(p.ID, t1.ID, "水体")
+	if err != nil {
+		t.Fatalf("add legend1: %v", err)
+	}
+	if lg1.Status != model.LegendMapped {
+		t.Fatalf("first legend should be mapped, got %s", lg1.Status)
+	}
+	lg2, err := app.Legend.AddLegend(p.ID, t2.ID, " 水体 ") // 空白差异归一后仍视为重复
+	if err != nil {
+		t.Fatalf("add legend2: %v", err)
+	}
+	if lg2.Status != model.LegendDuplicateSemantic {
+		t.Fatalf("duplicate legend should be duplicate_semantic, got %s", lg2.Status)
+	}
+
+	// 读回验证：scanLegend 不得把 duplicate_semantic 改写为 mapped。
+	// 两个语义相等的图例项应都被标为 duplicate_semantic（第一个被同步刷新）。
+	legends, err := app.Legends.ListByProject(p.ID)
+	if err != nil {
+		t.Fatalf("list legends: %v", err)
+	}
+	dupCount := 0
+	for _, lg := range legends {
+		if lg.Status == model.LegendDuplicateSemantic {
+			dupCount++
+		}
+	}
+	if dupCount != 2 {
+		t.Fatalf("expected both duplicate legends flagged duplicate_semantic on readback, got %d", dupCount)
+	}
+
+	// 可达性检查必须失败并产出未解决冲突
+	rep, err := app.RunChecks(p.ID)
+	if err != nil {
+		t.Fatalf("run checks: %v", err)
+	}
+	if !rep.HasFail() {
+		t.Fatalf("expected check failure on duplicate semantics")
+	}
+	open, err := app.ListOpenConflicts(p.ID)
+	if err != nil || len(open) == 0 {
+		t.Fatalf("expected open conflicts, got %d err=%v", len(open), err)
+	}
+
+	// 生成报告并冻结后，发布仍被未解决冲突阻断
+	report, err := app.Report.Generate(p.ID)
+	if err != nil {
+		t.Fatalf("generate report: %v", err)
+	}
+	els, err := app.Element.ListElements(p.ID)
+	if err != nil {
+		t.Fatalf("list elements: %v", err)
+	}
+	for _, e := range els {
+		if _, err := app.Report.Decide(report.ID, e.ID, model.DecisionAccept, "接受"); err != nil {
+			t.Fatalf("decide %d: %v", e.ID, err)
+		}
+	}
+	if err := app.Report.Freeze(report.ID); err != nil {
+		t.Fatalf("freeze: %v", err)
+	}
+	// 发布门禁：未解决冲突存在 -> ErrUnresolvedBlocks
+	if _, err := app.Report.Publish(p.ID); err == nil {
+		t.Fatalf("expected publish blocked by duplicate semantics, but succeeded")
+	}
+}
+
 // TestRunDemo 端到端演示场景：创建项目 -> 登记实体 -> 检查发现障碍 ->
 // 修复 -> 复核通过 -> 发布规范包 -> 已发布项目不可编辑 -> 重启恢复。
 // 与 --smoke-test 场景步骤对齐。

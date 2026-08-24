@@ -25,6 +25,8 @@ func NewManager(legends *store.LegendStore, textures *store.TextureStore, projec
 // AddLegend 登记图例项：把纹理绑定语义。
 // 约束：纹理必须存在（否则 missing_reference）；项目内语义不得与
 // 其他图例项重复（否则 duplicate_semantic）；已发布项目不可编辑。
+// 语义重复时新图例项落库为 duplicate_semantic，并把语义相同的既有
+// 图例项一并刷新为 duplicate_semantic，避免重复语义状态在检查链路中丢失。
 func (m *Manager) AddLegend(projectID int64, textureID int64, semantics string) (model.LegendItem, error) {
 	p, err := m.projects.ByID(projectID)
 	if err != nil {
@@ -45,14 +47,15 @@ func (m *Manager) AddLegend(projectID int64, textureID int64, semantics string) 
 		return existing, nil
 	}
 	status := model.LegendMapped
-	// 语义重复检查
+	// 语义重复检查：项目内既有图例项与本次语义相同时，新项落库为
+	// duplicate_semantic，并把所有同语义既有项刷新为 duplicate_semantic。
 	list, err := m.legends.ListByProject(projectID)
 	if err != nil {
 		return model.LegendItem{}, err
 	}
 	for _, it := range list {
 		if store.Normalize(it.Semantics) == store.Normalize(semantics) {
-			status = model.LegendMapped
+			status = model.LegendDuplicateSemantic
 			break
 		}
 	}
@@ -65,6 +68,13 @@ func (m *Manager) AddLegend(projectID int64, textureID int64, semantics string) 
 	}
 	if err := m.legends.Create(&li); err != nil {
 		return model.LegendItem{}, err
+	}
+	if status == model.LegendDuplicateSemantic {
+		for _, it := range list {
+			if store.Normalize(it.Semantics) == store.Normalize(semantics) {
+				_ = m.legends.UpdateStatus(it.ID, model.LegendDuplicateSemantic)
+			}
+		}
 	}
 	return li, nil
 }
