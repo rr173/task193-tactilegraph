@@ -100,7 +100,7 @@ func writeErr(w http.ResponseWriter, err error) {
 	status := http.StatusBadRequest
 	switch {
 	case errors.Is(err, model.ErrNotFound):
-		status = http.StatusBadRequest
+		status = http.StatusNotFound
 	case errors.Is(err, model.ErrFingerprintExists):
 		status = http.StatusConflict
 	case errors.Is(err, model.ErrConflict):

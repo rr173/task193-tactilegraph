@@ -67,3 +67,35 @@ func TestReviewPageAndProjectAPI(t *testing.T) {
 		t.Fatalf("list projects status=%d", projects.StatusCode)
 	}
 }
+
+// TestResolveMissingConflictPreserves404 verifies that resolving a
+// non-existent conflict keeps HTTP 404 Not Found all the way to the client:
+// the store layer wraps model.ErrNotFound (with %w), the service layer
+// re-wraps it (with %w) instead of flattening it into a generic message, and
+// the HTTP layer maps ErrNotFound to 404 rather than 400.
+func TestResolveMissingConflictPreserves404(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "http404.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer db.Close()
+
+	server := httptest.NewServer(New(service.New(db)).Handler())
+	defer server.Close()
+
+	req, err := http.NewRequest(http.MethodPost, server.URL+"/api/conflicts/999999/resolve", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatalf("build resolve request: %v", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("resolve missing conflict: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusNotFound {
+		body, _ := io.ReadAll(resp.Body)
+		t.Fatalf("expected 404 for missing conflict, got status=%d body=%q", resp.StatusCode, string(body))
+	}
+}

@@ -130,10 +130,11 @@ func (a *App) ListOpenConflicts(projectID int64) ([]model.Conflict, error) {
 	return a.Checks.ListOpenByProject(projectID)
 }
 
-// ResolveConflict 解决一条冲突。
+// ResolveConflict 解决一条冲突。保持领域错误语义跨层传播：
+// 不存在的冲突返回包装后的 model.ErrNotFound，供 HTTP 层映射为 404。
 func (a *App) ResolveConflict(id int64) error {
 	if err := a.Checks.MarkResolved(id); err != nil {
-		return fmt.Errorf("resolve conflict: %v", err)
+		return fmt.Errorf("resolve conflict: %w", err)
 	}
 	return nil
 }

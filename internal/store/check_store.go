@@ -136,7 +136,7 @@ func (s *CheckStore) MarkResolved(id int64) error {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		return fmt.Errorf("mark conflict: %v", model.ErrNotFound)
+		return fmt.Errorf("mark conflict: %w", model.ErrNotFound)
 	}
 	return nil
 }
