@@ -128,14 +128,18 @@ func (m *Manager) GetRegion(id int64) (model.Region, error) {
 }
 
 // UpdateRegionTexture 更新区域纹理与语义（修订路径，不产生新版本）。
+// 已发布项目不可编辑：发布后的区域修订只能通过 fork 新版本进行。
 func (m *Manager) UpdateRegionTexture(id int64, textureID int64, semantics string) error {
 	region, err := m.regions.ByID(id)
 	if err != nil {
 		return err
 	}
-	_, err = m.projects.ByID(region.ProjectID)
+	p, err := m.projects.ByID(region.ProjectID)
 	if err != nil {
 		return err
+	}
+	if p.Status == model.ProjectPublished {
+		return model.ErrPublishedImmutable
 	}
 	texture, err := m.textures.ByID(textureID)
 	if err != nil {
@@ -196,11 +200,14 @@ func (m *Manager) ListLines(projectID int64) ([]model.RaisedLine, error) {
 }
 
 // AddLabel 登记标签。标签需归属项目内已存在区域（region_id 可传 0 表示全局）。
-// 已发布项目不可编辑。
+// 已发布项目不可编辑：发布后的标签变更只能通过 fork 新版本进行。
 func (m *Manager) AddLabel(projectID int64, regionID int64, text string, x, y, w, h float64) (model.Label, error) {
-	_, err := m.projects.ByID(projectID)
+	p, err := m.projects.ByID(projectID)
 	if err != nil {
 		return model.Label{}, err
+	}
+	if p.Status == model.ProjectPublished {
+		return model.Label{}, model.ErrPublishedImmutable
 	}
 	if regionID != 0 {
 		region, err := m.regions.ByID(regionID)

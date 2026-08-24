@@ -142,8 +142,15 @@ func (a *App) RepairBoundary(projectID, r1, r2 int64) error {
 }
 
 // MoveLabelAway 把所有标签移离触摸路径（smoke 修复用）：
-// 把标签整体右移 100 个单位，远离凸线。
+// 把标签整体右移 100 个单位，远离凸线。已发布项目不可编辑。
 func (a *App) MoveLabelAway(projectID int64) error {
+	p, err := a.Projects.ByID(projectID)
+	if err != nil {
+		return err
+	}
+	if p.Status == model.ProjectPublished {
+		return model.ErrPublishedImmutable
+	}
 	labels, err := a.Labels.ListByProject(projectID)
 	if err != nil {
 		return err

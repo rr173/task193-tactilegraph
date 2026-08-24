@@ -22,12 +22,15 @@ func NewManager(textures *store.TextureStore, elements *store.ElementStore, proj
 }
 
 // AddTexture 登记纹理。指纹幂等（项目内同名+图案唯一）。
-// 已发布项目不可编辑。
+// 已发布项目不可编辑：发布后的纹理变更只能通过 fork 新版本进行。
 // 纹理登记后自动生成触觉元素视图（kind=texture）。
 func (m *Manager) AddTexture(projectID int64, name, pattern, semantics string) (model.Texture, error) {
-	_, err := m.projects.ByID(projectID)
+	p, err := m.projects.ByID(projectID)
 	if err != nil {
 		return model.Texture{}, err
+	}
+	if p.Status == model.ProjectPublished {
+		return model.Texture{}, model.ErrPublishedImmutable
 	}
 	fp := store.Fingerprint("texture", fmt.Sprint(projectID), store.Normalize(name), store.Normalize(pattern))
 	if existing, err := m.textures.ByFingerprint(fp); err == nil {

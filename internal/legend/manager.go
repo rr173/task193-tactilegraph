@@ -24,11 +24,15 @@ func NewManager(legends *store.LegendStore, textures *store.TextureStore, projec
 
 // AddLegend 登记图例项：把纹理绑定语义。
 // 约束：纹理必须存在（否则 missing_reference）；项目内语义不得与
-// 其他图例项重复（否则 duplicate_semantic）；已发布项目不可编辑。
+// 其他图例项重复（否则 duplicate_semantic）；已发布项目不可编辑，
+// 发布后的图例变更只能通过 fork 新版本进行。
 func (m *Manager) AddLegend(projectID int64, textureID int64, semantics string) (model.LegendItem, error) {
-	_, err := m.projects.ByID(projectID)
+	p, err := m.projects.ByID(projectID)
 	if err != nil {
 		return model.LegendItem{}, err
+	}
+	if p.Status == model.ProjectPublished {
+		return model.LegendItem{}, model.ErrPublishedImmutable
 	}
 	texture, err := m.textures.ByID(textureID)
 	if err != nil {
